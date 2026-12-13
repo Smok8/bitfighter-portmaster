@@ -1,0 +1,509 @@
+diff --git a/zap/GLLegacyRenderer.cpp b/zap/GLLegacyRenderer.cpp
+index 9c37255..b1bac30 100644
+--- a/zap/GLLegacyRenderer.cpp
++++ b/zap/GLLegacyRenderer.cpp
+@@ -109,7 +109,13 @@ void GLLegacyRenderer::loadMatrix(const F32 *m)
+ 
+ void GLLegacyRenderer::loadMatrix(const F64 *m)
+ {
++#ifdef BF_USE_GLES
++   F32 mf[16];
++   for(int i = 0; i < 16; i++) mf[i] = (F32)m[i];
++   glLoadMatrixf(mf);
++#else
+    glLoadMatrixd(m);
++#endif
+ }
+ 
+ void GLLegacyRenderer::loadIdentity()
+@@ -119,7 +125,11 @@ void GLLegacyRenderer::loadIdentity()
+ 
+ void GLLegacyRenderer::projectOrtho(F32 left, F32 right, F32 bottom, F32 top, F32 nearZ, F32 farZ)
+ {
++#ifdef BF_USE_GLES
++   glOrthof(left, right, bottom, top, nearZ, farZ);
++#else
+    glOrtho((F32)left, (F32)right, (F32)bottom, (F32)top, (F32)nearZ, (F32)farZ);
++#endif
+ }
+ 
+ void GLLegacyRenderer::renderVertexArray(const S8 verts[], U32 vertCount, RenderType type, U32 start, U32 stride, U32 vertDimension)
+diff --git a/zap/GLRenderer.cpp b/zap/GLRenderer.cpp
+index 449a2ac..eb9cc42 100644
+--- a/zap/GLRenderer.cpp
++++ b/zap/GLRenderer.cpp
+@@ -12,6 +12,9 @@
+ #ifdef BF_USE_LEGACY_GL
+ #  ifdef BF_USE_GLES
+ #     include "SDL_opengles.h"
++#     ifndef GL_INT
++#        define GL_INT 0x1404
++#     endif
+ #  else
+ #     include "SDL_opengl.h"
+ #  endif
+diff --git a/zap/InputCode.cpp b/zap/InputCode.cpp
+index 36a9ecc..7d81768 100644
+--- a/zap/InputCode.cpp
++++ b/zap/InputCode.cpp
+@@ -539,8 +539,10 @@ InputCode InputCodeManager::convertJoystickToKeyboard(InputCode inputCode)
+          return KEY_ENTER;
+       case BUTTON_BACK:
+          return KEY_ESCAPE;
+-      case BUTTON_1:	    // Some game pads might not have a START button
++      case BUTTON_2:    // East button (labelled A on Nintendo-layout pads): confirm
+          return KEY_ENTER;
++      case BUTTON_1:    // South button (labelled B): back
++         return KEY_ESCAPE;
+       default:
+          return inputCode;
+    }
+diff --git a/zap/SystemFunctions.cpp b/zap/SystemFunctions.cpp
+index 9062a14..99b70a4 100644
+--- a/zap/SystemFunctions.cpp
++++ b/zap/SystemFunctions.cpp
+@@ -4,6 +4,7 @@
+ //------------------------------------------------------------------------------
+ 
+ #include "SystemFunctions.h"
++#include <sys/stat.h>
+ 
+ #include "GameManager.h"
+ #include "GameSettings.h"
+@@ -181,7 +182,15 @@ string getInstalledDataDir()
+    // In Linux, the data dir can be anywhere!  Usually in something like /usr/share/bitfighter
+    // or /usr/local/share/bitfighter.  Ignore if compiling DEBUG
+ #if defined(LINUX_DATA_DIR) && !defined(TNL_DEBUG)
+-   path = string(LINUX_DATA_DIR) + "/bitfighter";
++   // PortMaster: resources ship next to the executable; prefer that
++   // when present, fall back to the compiled-in install dir.
++   path = getExecutableDir();
++   {
++      string probe = path + "/levels";
++      struct stat st;
++      if(stat(probe.c_str(), &st) != 0)
++         path = string(LINUX_DATA_DIR) + "/bitfighter";
++   }
+ #else
+    // We'll default to the directory the executable is in
+    path = getExecutableDir();
+diff --git a/zap/UIMenus.cpp b/zap/UIMenus.cpp
+index 6301c18..b16f556 100644
+--- a/zap/UIMenus.cpp
++++ b/zap/UIMenus.cpp
+@@ -79,7 +79,7 @@ MenuUserInterface::~MenuUserInterface()
+ 
+ void MenuUserInterface::initialize()
+ {
+-   mMenuTitle = "MENU";
++   mMenuTitle = "MENÚ";
+    mMenuSubTitle = "";
+ 
+    selectedIndex = 0;
+@@ -964,14 +964,14 @@ MainMenuUserInterface::MainMenuUserInterface(ClientGame *game) : Parent(game)
+ 
+    InputCode keyHelp = getInputCode(game->getSettings(), BINDING_HELP);
+ 
+-   addMenuItem(new MenuItem("JOIN LAN/INTERNET GAME", joinSelectedCallback,       "", KEY_J));
+-   addMenuItem(new MenuItem("HOST GAME",              hostSelectedCallback,       "", KEY_H));
+-   addMenuItem(new MenuItem("HOW TO PLAY",            helpSelectedCallback,       "", KEY_I, keyHelp));
+-   addMenuItem(new MenuItem("OPTIONS",                optionsSelectedCallback,    "", KEY_O));
+-   addMenuItem(new MenuItem("HIGH SCORES",            highScoresSelectedCallback, "", KEY_S));
+-   addMenuItem(new MenuItem("LEVEL EDITOR",           editorSelectedCallback,     "", KEY_L, KEY_E));
+-   addMenuItem(new MenuItem("CREDITS",                creditsSelectedCallback,    "", KEY_C));
+-   addMenuItem(new MenuItem("QUIT",                   quitSelectedCallback,       "", KEY_Q));
++   addMenuItem(new MenuItem("UNIRSE A PARTIDA", joinSelectedCallback,       "", KEY_J));
++   addMenuItem(new MenuItem("CREAR PARTIDA",              hostSelectedCallback,       "", KEY_H));
++   addMenuItem(new MenuItem("CÓMO JUGAR",            helpSelectedCallback,       "", KEY_I, keyHelp));
++   addMenuItem(new MenuItem("OPCIONES",                optionsSelectedCallback,    "", KEY_O));
++   addMenuItem(new MenuItem("RÉCORDS",            highScoresSelectedCallback, "", KEY_S));
++   addMenuItem(new MenuItem("EDITOR DE NIVELES",           editorSelectedCallback,     "", KEY_L, KEY_E));
++   addMenuItem(new MenuItem("CRÉDITOS",                creditsSelectedCallback,    "", KEY_C));
++   addMenuItem(new MenuItem("SALIR",                   quitSelectedCallback,       "", KEY_Q));
+ }
+ 
+ 
+@@ -1103,7 +1103,7 @@ void MainMenuUserInterface::onEscape()
+ // Constructor
+ OptionsMenuUserInterface::OptionsMenuUserInterface(ClientGame *game) : Parent(game)
+ {
+-   mMenuTitle = "OPTIONS MENU";
++   mMenuTitle = "OPCIONES";
+ }
+ 
+ 
+@@ -1166,10 +1166,10 @@ MenuItem *getWindowModeMenuItem(U32 displayMode)
+    Vector<string> opts;
+    // These options are aligned with the DisplayMode enum
+    opts.push_back("WINDOWED");
+-   opts.push_back("FULLSCREEN STRETCHED");
+-   opts.push_back("FULLSCREEN");
++   opts.push_back("PANTALLA COMPLETA ESTIRADA");
++   opts.push_back("PANTALLA COMPLETA");
+ 
+-   return new ToggleMenuItem("DISPLAY MODE:", opts, displayMode, true,
++   return new ToggleMenuItem("MODO DE PANTALLA:", opts, displayMode, true,
+                              setDisplayModeCallback, "Set the game mode to windowed or fullscreen", KEY_G);
+ }
+ 
+@@ -1181,16 +1181,16 @@ void OptionsMenuUserInterface::setupMenus()
+ 
+    GameSettings *settings = getGame()->getSettings();
+ 
+-   addMenuItem(new MenuItem(getMenuItemCount(), "INPUT", inputCallback,
++   addMenuItem(new MenuItem(getMenuItemCount(), "ENTRADA", inputCallback,
+                         "Joystick settings, Remap keys", KEY_I));
+ 
+-   addMenuItem(new MenuItem(getMenuItemCount(), "SOUNDS & MUSIC", soundOptionsSelectedCallback,
++   addMenuItem(new MenuItem(getMenuItemCount(), "SONIDO Y MÚSICA", soundOptionsSelectedCallback,
+                         "Change sound and music related options", KEY_S));
+ 
+-   addMenuItem(new MenuItem(getMenuItemCount(), "IN-GAME HELP", inGameHelpSelectedCallback,
++   addMenuItem(new MenuItem(getMenuItemCount(), "AYUDA EN PARTIDA", inGameHelpSelectedCallback,
+                         "Change settings related to in-game tutorial/help", KEY_H));
+ 
+-   addMenuItem(new YesNoMenuItem("AUTOLOGIN:", !settings->shouldShowNameEntryScreenOnStartup(),
++   addMenuItem(new YesNoMenuItem("ENTRADA AUTOMÁTICA:", !settings->shouldShowNameEntryScreenOnStartup(),
+                                  "If selected, you will automatically log in "
+                                  "on start, bypassing the first screen", KEY_A));
+ 
+@@ -1201,12 +1201,12 @@ void OptionsMenuUserInterface::setupMenus()
+ #ifdef INCLUDE_CONN_SPEED_ITEM
+    opts.clear();
+    opts.push_back("VERY LOW");
+-   opts.push_back("LOW");
+-   opts.push_back("MEDIUM");  // there is 5 options, -2 (very low) to 2 (very high)
+-   opts.push_back("HIGH");
+-   opts.push_back("VERY HIGH");
++   opts.push_back("BAJO");
++   opts.push_back("MEDIO");  // there is 5 options, -2 (very low) to 2 (very high)
++   opts.push_back("ALTO");
++   opts.push_back("MUY ALTO");
+ 
+-   addMenuItem(new ToggleMenuItem("CONNECTION SPEED:", opts, settings->getIniSettings()->connectionSpeed + 2, true,
++   addMenuItem(new ToggleMenuItem("VELOCIDAD DE CONEXIÓN:", opts, settings->getIniSettings()->connectionSpeed + 2, true,
+                                   setConnectionSpeedCallback, "Speed of your connection, if your ping goes too high, try slower speed.",  KEY_E));
+ #endif
+ }
+@@ -1231,7 +1231,7 @@ void OptionsMenuUserInterface::onEscape()
+ // Constructor
+ InputOptionsMenuUserInterface::InputOptionsMenuUserInterface(ClientGame *game) : Parent(game)
+ {
+-   mMenuTitle = "INPUT OPTIONS";
++   mMenuTitle = "ENTRADA";
+ }
+ 
+ 
+@@ -1359,7 +1359,7 @@ void InputOptionsMenuUserInterface::setupMenus()
+    if(inputMode == InputModeJoystick)
+       inputMode += GameSettings::UseControllerIndex;
+ 
+-   addMenuItem(new ToggleMenuItem("PRIMARY INPUT:",
++   addMenuItem(new ToggleMenuItem("ENTRADA PRINCIPAL:",
+                                   opts,
+                                   inputMode,
+                                   true,
+@@ -1369,7 +1369,7 @@ void InputOptionsMenuUserInterface::setupMenus()
+ 
+    INPUT_MODE_MENU_ITEM_INDEX = getMenuItemCount() - 1;
+ 
+-   addMenuItem(new MenuItem(getMenuItemCount(), "DEFINE KEYS / BUTTONS", defineKeysCallback,
++   addMenuItem(new MenuItem(getMenuItemCount(), "DEFINIR TECLAS / BOTONES", defineKeysCallback,
+                             "Remap keyboard or joystick controls", KEY_D, KEY_K));
+ 
+    opts.clear();
+@@ -1379,7 +1379,7 @@ void InputOptionsMenuUserInterface::setupMenus()
+ 
+    RelAbs mode = settings->getIniSettings()->mSettings.getVal<RelAbs>("ControlMode");
+ 
+-   addMenuItem(new ToggleMenuItem("CONTROLS:", opts, (U32)mode, true,
++   addMenuItem(new ToggleMenuItem("CONTROLES:", opts, (U32)mode, true,
+                                   setControlsCallback, "Set controls to absolute (normal) or relative (like a tank) mode", KEY_C));
+ }
+ 
+@@ -1398,7 +1398,7 @@ void InputOptionsMenuUserInterface::onEscape()
+ // Constructor
+ SoundOptionsMenuUserInterface::SoundOptionsMenuUserInterface(ClientGame *game) : Parent(game)
+ {
+-   mMenuTitle = "SOUND OPTIONS";
++   mMenuTitle = "SONIDO";
+ }
+ 
+ 
+@@ -1466,21 +1466,21 @@ void SoundOptionsMenuUserInterface::setupMenus()
+    for(S32 i = 0; i <= 10; i++)
+       opts.push_back(getVolMsg( F32(i) / 10 ));
+ 
+-   addMenuItem(new ToggleMenuItem("SFX VOLUME:",        opts, U32((settings->getIniSettings()->sfxVolLevel + 0.05) * 10.0), false,
++   addMenuItem(new ToggleMenuItem("VOLUMEN EFECTOS:",        opts, U32((settings->getIniSettings()->sfxVolLevel + 0.05) * 10.0), false,
+                                   setSFXVolumeCallback,   "Set sound effects volume", KEY_S));
+ 
+    if(settings->getSpecified(NO_MUSIC))
+          addMenuItem(new MessageMenuItem("MUSIC MUTED FROM COMMAND LINE", Colors::red));
+    else
+-      addMenuItem(new ToggleMenuItem("MUSIC VOLUME:",      opts, U32((settings->getIniSettings()->getMusicVolLevel() + 0.05) * 10.0), false,
++      addMenuItem(new ToggleMenuItem("VOLUMEN MÚSICA:",      opts, U32((settings->getIniSettings()->getMusicVolLevel() + 0.05) * 10.0), false,
+                                      setMusicVolumeCallback, "Set music volume", KEY_M));
+ 
+-   addMenuItem(new ToggleMenuItem("VOICE CHAT VOLUME:", opts, U32((settings->getIniSettings()->voiceChatVolLevel + 0.05) * 10.0), false,
++   addMenuItem(new ToggleMenuItem("VOLUMEN VOZ:", opts, U32((settings->getIniSettings()->voiceChatVolLevel + 0.05) * 10.0), false,
+                                   setVoiceVolumeCallback, "Set voice chat volume", KEY_V));
+    opts.clear();
+-   opts.push_back("DISABLED");      // No == 0
+-   opts.push_back("ENABLED");       // Yes == 1
+-   addMenuItem(new ToggleMenuItem("VOICE ECHO:", opts, (U32)settings->getIniSettings()->mSettings.getVal<YesNo>("VoiceEcho"), true,
++   opts.push_back("DESACTIVADO");      // No == 0
++   opts.push_back("ACTIVADO");       // Yes == 1
++   addMenuItem(new ToggleMenuItem("ECO DE VOZ:", opts, (U32)settings->getIniSettings()->mSettings.getVal<YesNo>("VoiceEcho"), true,
+                                   setVoiceEchoCallback, "Toggle whether you hear your voice on voice chat",  KEY_E));
+ }
+ 
+@@ -1532,9 +1532,9 @@ void InGameHelpOptionsUserInterface::setupMenus()
+    GameSettings *settings = getGame()->getSettings();
+ 
+    bool showingInGameHelp = settings->getShowingInGameHelp();
+-   addMenuItem(new YesNoMenuItem("SHOW IN-GAME HELP:", showingInGameHelp, "Show help/tutorial messages in game", KEY_H));
++   addMenuItem(new YesNoMenuItem("MOSTRAR AYUDA:", showingInGameHelp, "Show help/tutorial messages in game", KEY_H));
+ 
+-   addMenuItem(new MenuItem(getMenuItemCount(), "RESET HELP MESSAGES", resetMessagesCallback,
++   addMenuItem(new MenuItem(getMenuItemCount(), "REINICIAR MENSAJES DE AYUDA", resetMessagesCallback,
+                            "Reset all help/tutorial messages to their unseen state", KEY_R));
+ }
+ 
+@@ -1559,7 +1559,7 @@ void InGameHelpOptionsUserInterface::onEscape()
+ // Constructor
+ RobotOptionsMenuUserInterface::RobotOptionsMenuUserInterface(ClientGame *game) : Parent(game)
+ {
+-   mMenuTitle = "ROBOT OPTIONS";
++   mMenuTitle = "ROBOTS";
+ }
+ 
+ 
+@@ -1583,11 +1583,11 @@ void RobotOptionsMenuUserInterface::setupMenus()
+ 
+    IniSettings *iniSettings = getGame()->getSettings()->getIniSettings();
+ 
+-   addMenuItem(new YesNoMenuItem("PLAY WITH BOTS:", iniSettings->playWithBots,
++   addMenuItem(new YesNoMenuItem("JUGAR CON BOTS:", iniSettings->playWithBots,
+          "Add robots to balance the teams?",  KEY_B, KEY_P));
+ 
+     // This doesn't have a callback so we'll handle it in onEscape - make sure to set the correct index!
+-   addMenuItem(new CounterMenuItem("MINIMUM PLAYERS:", iniSettings->minBalancedPlayers,
++   addMenuItem(new CounterMenuItem("JUGADORES MÍNIMOS:", iniSettings->minBalancedPlayers,
+          1, 2, 32, "bots", "", "Bots will be added until total player count meets this value", KEY_M));
+ }
+ 
+@@ -1616,7 +1616,7 @@ void RobotOptionsMenuUserInterface::saveSettings()
+ // Constructor
+ ServerAdvancedMenuUserInterface::ServerAdvancedMenuUserInterface(ClientGame *game) : Parent(game)
+ {
+-   mMenuTitle = "ADVANCED OPTIONS";
++   mMenuTitle = "OPCIONES AVANZADAS";
+ }
+ 
+ 
+@@ -1647,19 +1647,19 @@ void ServerAdvancedMenuUserInterface::setupMenus()
+ 
+    GameSettings *settings = getGame()->getSettings();
+ 
+-   addMenuItem(new TextEntryMenuItem("GLOBAL SCRIPT:", settings->getGlobalLevelgenScript(),
++   addMenuItem(new TextEntryMenuItem("SCRIPT GLOBAL:", settings->getGlobalLevelgenScript(),
+       "<None>", "Levelgen script to run with every level", MaxWelcomeMessageLen, KEY_S));
+ 
+-   addMenuItem(new YesNoMenuItem("ALLOW MAP DOWNLOADS:", settings->getIniSettings()->allowGetMap,
++   addMenuItem(new YesNoMenuItem("PERMITIR DESCARGAR MAPAS:", settings->getIniSettings()->allowGetMap,
+          "Can users download maps from this server", KEY_M));
+ 
+-   addMenuItem(new YesNoMenuItem("RECORD GAMES:", settings->getIniSettings()->enableGameRecording,
++   addMenuItem(new YesNoMenuItem("GRABAR PARTIDAS:", settings->getIniSettings()->enableGameRecording,
+          "Will the server record games (requires lots of disk space)", KEY_R));
+ 
+-   // Note, Don't move "HOST ON SERVER" above "RECORD GAMES" unless
++   // Note, Don't move "ALOJAR EN SERVIDOR" above "RECORD GAMES" unless
+    // first checking HostMenuUserInterface::saveSettings if it saves correctly
+    if(getGame()->getConnectionToMaster() && getGame()->getConnectionToMaster()->isHostOnServerAvailable())
+-      addMenuItem(new MenuItem("HOST ON SERVER", hostOnServerCallback, "Upload and run levels on a proxy server", KEY_H));
++      addMenuItem(new MenuItem("ALOJAR EN SERVIDOR", hostOnServerCallback, "Upload and run levels on a proxy server", KEY_H));
+ }
+ 
+ 
+@@ -1721,19 +1721,19 @@ void ServerPasswordsMenuUserInterface::setupMenus()
+    GameSettings *settings = getGame()->getSettings();
+ 
+    LevelChangePwItemIndex =
+-   addMenuItem(new TextEntryMenuItem("LEVEL CHANGE PASSWORD:", settings->getLevelChangePassword(),
++   addMenuItem(new TextEntryMenuItem("CONTRASEÑA DE NIVEL:", settings->getLevelChangePassword(),
+                                      "<Anyone can change levels>",
+                                      "Grants access to change the levels, and set duration and winning score",
+                                      MAX_PASSWORD_LENGTH, KEY_L));
+ 
+    AdminPwItemIndex =
+-   addMenuItem(new TextEntryMenuItem("ADMIN PASSWORD:", settings->getAdminPassword(),
++   addMenuItem(new TextEntryMenuItem("CONTRASEÑA ADMIN:", settings->getAdminPassword(),
+                                      "<No remote admin access>",
+                                      "Allows you to kick/ban players, change their teams, and set most server parameters",
+                                      MAX_PASSWORD_LENGTH, KEY_A));
+ 
+    ConnectionPwItemIndex =
+-   addMenuItem(new TextEntryMenuItem("CONNECTION PASSWORD:", settings->getServerPassword(),
++   addMenuItem(new TextEntryMenuItem("CONTRASEÑA DE CONEXIÓN:", settings->getServerPassword(),
+                                      "<Anyone can connect>",
+                                      "If the Connection password is set, players need to know it to join the server",
+                                      MAX_PASSWORD_LENGTH, KEY_C));
+@@ -1828,8 +1828,8 @@ void NameEntryUserInterface::setupMenu()
+    clearMenuItems();
+    mRenderSpecialInstructions = false;
+ 
+-   addMenuItem(new MenuItem("PLAY", nameAndPasswordAcceptCallback, ""));
+-   addMenuItem(new TextEntryMenuItem("NICKNAME:", getGame()->getSettings()->getIniSettings()->mSettings.getVal<string>("LastName"),
++   addMenuItem(new MenuItem("JUGAR", nameAndPasswordAcceptCallback, ""));
++   addMenuItem(new TextEntryMenuItem("APODO:", getGame()->getSettings()->getIniSettings()->mSettings.getVal<string>("LastName"),
+                                     getGame()->getSettings()->getDefaultName(), "", MAX_PLAYER_NAME_LENGTH));
+ 
+    getMenuItem(1)->setFilter(nickNameFilter);  // Quotes are incompatible with PHPBB3 logins, %s are used for var substitution
+@@ -1838,12 +1838,12 @@ void NameEntryUserInterface::setupMenu()
+    //{
+       MenuItem *menuItem;
+ 
+-      menuItem = new TextEntryMenuItem("PASSWORD:", getGame()->getSettings()->getPlayerPassword(), "", "", MAX_PLAYER_PASSWORD_LENGTH);
++      menuItem = new TextEntryMenuItem("CONTRASEÑA:", getGame()->getSettings()->getPlayerPassword(), "", "", MAX_PLAYER_PASSWORD_LENGTH);
+       menuItem->setSecret(true);
+       addMenuItem(menuItem);
+ 
+       // If we have already saved a PW, this defaults to yes; to no otherwise
+-      menuItem = new YesNoMenuItem("SAVE PASSWORD:", getGame()->getSettings()->getPlayerPassword() != "", "");
++      menuItem = new YesNoMenuItem("GUARDAR CONTRASEÑA:", getGame()->getSettings()->getPlayerPassword() != "", "");
+       menuItem->setSize(MENU_ITEM_SIZE_SMALL);
+       addMenuItem(menuItem);
+    //}
+@@ -1899,7 +1899,7 @@ void NameEntryUserInterface::onEscape()
+ // Constructor
+ HostMenuUserInterface::HostMenuUserInterface(ClientGame *game) : MenuUserInterface(game)
+ {
+-   mMenuTitle ="HOST A GAME";
++   mMenuTitle ="CREAR PARTIDA";
+ 
+    mEditingIndex = -1;     // Not editing at the start
+ }
+@@ -1964,16 +1964,16 @@ void HostMenuUserInterface::setupMenus()
+    GameSettings *settings = getGame()->getSettings();
+ 
+    // These menu items MUST align with the MenuItems enum
+-   addMenuItem(new MenuItem("START HOSTING", startHostingCallback, "", KEY_H));
++   addMenuItem(new MenuItem("EMPEZAR PARTIDA", startHostingCallback, "", KEY_H));
+ 
+    addMenuItem(new MenuItem(getMenuItemCount(), "ROBOTS", robotOptionsSelectedCallback,
+          "Add robots and adjust their settings", KEY_R));
+ 
+-   addMenuItem(new TextEntryMenuItem("SERVER NAME:", settings->getHostName(),
++   addMenuItem(new TextEntryMenuItem("NOMBRE DEL SERVIDOR:", settings->getHostName(),
+                                      "<Bitfighter Host>", "Server name shown in the game lobby",
+                                      MaxServerNameLen,  KEY_N));
+ 
+-   addMenuItem(new TextEntryMenuItem("DESCRIPTION:", settings->getHostDescr(),
++   addMenuItem(new TextEntryMenuItem("DESCRIPCIÓN:", settings->getHostDescr(),
+                                      "<Empty>", "Server description shown in the game lobby",
+                                      MaxServerDescrLen, KEY_D));
+ 
+@@ -1981,10 +1981,10 @@ void HostMenuUserInterface::setupMenus()
+                                        "<Empty>", "Message shown to players when they join the server",
+                                        MaxWelcomeMessageLen, KEY_W));
+ 
+-   addMenuItem(new MenuItem(getMenuItemCount(), "PASSWORDS", passwordOptionsSelectedCallback,
++   addMenuItem(new MenuItem(getMenuItemCount(), "CONTRASEÑAS", passwordOptionsSelectedCallback,
+          "Set server passwords/permissions", KEY_P));
+ 
+-   addMenuItem(new MenuItem(getMenuItemCount(), "ADVANCED", advancedOptionsSelectedCallback,
++   addMenuItem(new MenuItem(getMenuItemCount(), "AVANZADO", advancedOptionsSelectedCallback,
+          "Other advanced server options", KEY_A));
+ 
+    addMenuItem(new MenuItem("PLAYBACK GAMES",    playbackGamesCallback,  "Playback previously recorded games"));
+@@ -2026,7 +2026,7 @@ void HostMenuUserInterface::render()
+ // Constructor
+ GameMenuUserInterface::GameMenuUserInterface(ClientGame *game) : MenuUserInterface(game)
+ {
+-   mMenuTitle = "GAME MENU";
++   mMenuTitle = "MENÚ DE PARTIDA";
+ }
+ 
+ 
+@@ -2128,8 +2128,8 @@ void GameMenuUserInterface::buildMenu()
+    // Save input mode so we can see if we need to display alert if it changes
+    lastInputMode = settings->getInputMode();
+ 
+-   addMenuItem(new MenuItem("OPTIONS",      optionsSelectedCallback, "", KEY_O));
+-   addMenuItem(new MenuItem("INSTRUCTIONS", helpSelectedCallback,    "", KEY_I, getInputCode(settings, BINDING_HELP)));
++   addMenuItem(new MenuItem("OPCIONES",      optionsSelectedCallback, "", KEY_O));
++   addMenuItem(new MenuItem("INSTRUCCIONES", helpSelectedCallback,    "", KEY_I, getInputCode(settings, BINDING_HELP)));
+ 
+ 
+    GameConnection *gc = (getGame())->getConnectionToServer();
+@@ -2151,9 +2151,9 @@ void GameMenuUserInterface::buildMenu()
+          if(gc->getClientInfo()->isLevelChanger())
+          {
+             addMenuItem(new MenuItem("ROBOTS",               robotsGameCallback,     "", KEY_B, KEY_R));
+-            addMenuItem(new MenuItem("PLAY DIFFERENT LEVEL", chooseNewLevelCallback, "", KEY_L, KEY_P));
++            addMenuItem(new MenuItem("OTRO NIVEL", chooseNewLevelCallback, "", KEY_L, KEY_P));
+             addMenuItem(new MenuItem("ADD TIME (2 MINS)",    addTwoMinsCallback,     "", KEY_T, KEY_2));
+-            addMenuItem(new MenuItem("RESTART LEVEL",        restartGameCallback,    ""));
++            addMenuItem(new MenuItem("REINICIAR NIVEL",        restartGameCallback,    ""));
+          }
+ 
+          if(gc->getClientInfo()->isAdmin())
+@@ -2165,7 +2165,7 @@ void GameMenuUserInterface::buildMenu()
+                gameType->addAdminGameMenuOptions(this);
+             }
+ 
+-            addMenuItem(new MenuItem("KICK A PLAYER", kickPlayerCallback, "", KEY_K));
++            addMenuItem(new MenuItem("EXPULSAR JUGADOR", kickPlayerCallback, "", KEY_K));
+          }
+ 
+          // Owner already has max permissions, so don't show option to enter a password
+@@ -2186,7 +2186,7 @@ void GameMenuUserInterface::buildMenu()
+    if(getUIManager()->cameFrom<EditorUserInterface>())    // Came from editor
+       addMenuItem(new MenuItem("RETURN TO EDITOR", endGameCallback, "", KEY_Q, KEY_R));
+    else
+-      addMenuItem(new MenuItem("QUIT GAME",        endGameCallback, "", KEY_Q));
++      addMenuItem(new MenuItem("SALIR DE LA PARTIDA",        endGameCallback, "", KEY_Q));
+ }
+ 
+ 
+@@ -2250,7 +2250,7 @@ static void selectLevelTypeCallback(ClientGame *game, U32 level)
+ void LevelMenuUserInterface::onActivate()
+ {
+    Parent::onActivate();
+-   mMenuTitle = "CHOOSE LEVEL TYPE";
++   mMenuTitle = "TIPO DE NIVEL";
+ 
+    // replace with getLevelCount() method on game?
+    GameConnection *gc = getGame()->getConnectionToServer();
+@@ -2366,9 +2366,9 @@ void RobotsMenuUserInterface::onActivate()
+ 
+    clearMenuItems();
+ 
+-   addMenuItem(new MenuItem("MORE ROBOTS",       moreRobotsAcceptCallback,   "Add a robot to each team",        KEY_M));
+-   addMenuItem(new MenuItem("FEWER ROBOTS",      fewerRobotsAcceptCallback,  "Remove a robot from each team",   KEY_F));
+-   addMenuItem(new MenuItem("REMOVE ALL ROBOTS", removeRobotsAcceptCallback, "Remove all robots from the game", KEY_R));
++   addMenuItem(new MenuItem("MÁS ROBOTS",       moreRobotsAcceptCallback,   "Add a robot to each team",        KEY_M));
++   addMenuItem(new MenuItem("MENOS ROBOTS",      fewerRobotsAcceptCallback,  "Remove a robot from each team",   KEY_F));
++   addMenuItem(new MenuItem("QUITAR ROBOTS", removeRobotsAcceptCallback, "Remove all robots from the game", KEY_R));
+ }
+ 
+ 
+diff --git a/zap/VideoSystem.cpp b/zap/VideoSystem.cpp
+index b2ac756..667e67c 100644
+--- a/zap/VideoSystem.cpp
++++ b/zap/VideoSystem.cpp
+@@ -71,7 +71,11 @@ bool VideoSystem::init()
+    //SDL_GL_SetAttribute( SDL_GL_BLUE_SIZE, 8 );
+    //SDL_GL_SetAttribute( SDL_GL_ALPHA_SIZE, 8 );
+ 
+-#ifndef BF_USE_LEGACY_GL
++#if defined(BF_USE_LEGACY_GL) && defined(BF_USE_GLES)
++   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
++   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
++   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
++#elif !defined(BF_USE_LEGACY_GL)
+    // Tell SDL which OpenGL version we will use
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, BF_GL_MAJOR_VERSION);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, BF_GL_MINOR_VERSION);

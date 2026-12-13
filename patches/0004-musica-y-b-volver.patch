@@ -1,0 +1,222 @@
+# Bitfighter PortMaster patch 0004 (Smok)
+# Musica: sin reinicios al salir al menu (cancelar fade si la ubicacion
+# vuelve, refill de buffers en fades, Play unico tras parar, Play ignorado
+# si ya suena, recuperacion de underrun sin reiniciar pista).
+# B/Select=volver y A/Start=confirmar en editor, ayuda, ayuda editor,
+# diagnosticos, chat, entrada de texto/nivel, equipos, color y keydef
+# (keydef solo fuera de captura de binding).
+
+--- a/zap/SoundSystem.cpp
++++ b/zap/SoundSystem.cpp
+@@ -645,15 +645,47 @@
+    mMusicData.previousLocation = mMusicData.currentLocation;
+    mMusicData.currentLocation = musicLocation;
+ 
++   // PortMaster (Smok): track which location the loaded track belongs to.
++   // Exiting a game to the menus could flip the reported location
++   // (Game <-> Menus via the UI stack), and every flip issued a fresh
++   // FadeOut/Play, so the music kept restarting from the beginning.
++   static MusicLocation loadedLocation = MusicLocationNone;
++   if(mMusicData.state == MusicStateLoading || mMusicData.state == MusicStatePlaying ||
++      mMusicData.state == MusicStateFadingIn)
++      loadedLocation = mMusicData.currentLocation;
++
+    // Check if our location has changed, send command to stop previous music or restart it
+    if(mMusicData.currentLocation != mMusicData.previousLocation && mMusicData.previousLocation != MusicLocationNone)
+    {
+-      if(mMusicData.state == MusicStateStopped)
++      if(mMusicData.currentLocation == loadedLocation &&
++         (mMusicData.state == MusicStateFadingOut || mMusicData.state == MusicStateStopping))
++      {
++         // Flipped back to where the loaded track belongs: cancel the
++         // fade instead of restarting the track from the beginning.
++         mMusicData.state = MusicStatePlaying;
++         mMusicData.command = MusicCommandNone;
++         alSourcef(mMusicData.source, AL_GAIN, mMusicData.volume);
++         ALint srcState;
++         alGetSourcei(mMusicData.source, AL_SOURCE_STATE, &srcState);
++         if(srcState != AL_PLAYING && mMusicData.decoder)
++            alSourcePlay(mMusicData.source);
++      }
++      else if(mMusicData.state == MusicStateStopped)
+          mMusicData.command = MusicCommandPlay;
+-      else
++      else if(mMusicData.state != MusicStateFadingOut)
+          mMusicData.command = MusicCommandFadeOut;
+    }
+ 
++   // After a fade-out finishes in a new location, actually start that
++   // location's music (once): upstream only issued Play on the location
++   // change itself, which the fade-out consumed, leaving silence or,
++   // with location flips, repeated restarts.
++   if(mMusicData.state == MusicStateStopped && mMusicData.command == MusicCommandNone &&
++      mMusicData.currentLocation != MusicLocationNone &&
++      mMusicData.currentLocation != MusicLocationEditor &&
++      loadedLocation != mMusicData.currentLocation)
++      mMusicData.command = MusicCommandPlay;
++
+    // Special case for editor - no music
+    if(mMusicData.currentLocation == MusicLocationEditor && mMusicData.state == MusicStateStopped)
+       return;
+@@ -675,6 +707,8 @@
+       case MusicCommandPlay:
+          if(mMusicData.state == MusicStatePaused)
+             mMusicData.state = MusicStateResuming;
++         else if(mMusicData.state == MusicStatePlaying || mMusicData.state == MusicStateFadingIn)
++            break;   // PortMaster: already playing, do not restart track
+          else
+             mMusicData.state = MusicStateLoading;
+          break;
+@@ -830,6 +864,14 @@
+          break;
+ 
+       case MusicStateFadingIn:
++         // PortMaster: keep streaming buffers filled during fades
++         if(mMusicData.decoder)
++         {
++            ALint processed;
++            alGetSourcei(mMusicData.source, AL_BUFFERS_PROCESSED, &processed);
++            while(processed--)
++               queueNextMusicBuffer();
++         }
+          if(mMusicFadeTimer.getCurrent() > 0)
+          {
+             F32 multiplier = (MusicFadeInDelay - mMusicFadeTimer.getCurrent()) / F32(MusicFadeInDelay);
+@@ -844,6 +886,14 @@
+          break;
+ 
+       case MusicStateFadingOut:
++         // PortMaster: keep streaming buffers filled during fades
++         if(mMusicData.decoder)
++         {
++            ALint processed;
++            alGetSourcei(mMusicData.source, AL_BUFFERS_PROCESSED, &processed);
++            while(processed--)
++               queueNextMusicBuffer();
++         }
+          if(mMusicFadeTimer.getCurrent() > 0)
+          {
+             F32 multiplier = mMusicFadeTimer.getCurrent() / F32(MusicFadeOutDelay);
+@@ -864,6 +914,12 @@
+             while (processed--)
+                queueNextMusicBuffer();
+ 
++            // PortMaster: recover from buffer underrun in place
++            ALint srcState;
++            alGetSourcei(mMusicData.source, AL_SOURCE_STATE, &srcState);
++            if(srcState != AL_PLAYING && mMusicData.decoder)
++               alSourcePlay(mMusicData.source);
++
+             // Check if the decoder has finished and all buffers are consumed
+             ALint queued;
+             alGetSourcei(mMusicData.source, AL_BUFFERS_QUEUED, &queued);
+--- a/zap/UIChat.cpp
++++ b/zap/UIChat.cpp
+@@ -527,6 +527,8 @@
+ 
+ bool ChatUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): B (sur) / Select = volver (Esc), A (este) / Start = confirmar (Enter)
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
+    if(Parent::onKeyDown(inputCode))
+       { /* Do nothing */ }
+    else if(inputCode == KEY_ESCAPE || checkInputCode(BINDING_OUTGAMECHAT, inputCode))
+--- a/zap/UIColorPicker.cpp
++++ b/zap/UIColorPicker.cpp
+@@ -282,6 +282,8 @@
+ 
+ bool UIColorPicker::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): B (sur) / Select = volver (Esc), A (este) / Start = confirmar (Enter)
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
+    if(inputCode == KEY_ESCAPE || inputCode == BUTTON_BACK)       // Quit
+    {
+       getUIManager()->getPrevUI()->onColorPicked(*this);
+--- a/zap/UIDiagnostics.cpp
++++ b/zap/UIDiagnostics.cpp
+@@ -88,6 +88,8 @@
+ 
+ bool DiagnosticUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): B (sur) / Select = volver (Esc), A (este) / Start = confirmar (Enter)
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
+    if(checkInputCode(BINDING_DIAG, inputCode))
+    {
+       mCurPage++;
+--- a/zap/UIEditor.cpp
++++ b/zap/UIEditor.cpp
+@@ -3944,6 +3944,8 @@
+ // Handle key presses
+ bool EditorUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): B (sur) / Select = volver (Esc), A (este) / Start = confirmar (Enter)
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
+    if(Parent::onKeyDown(inputCode))
+       return true;
+ 
+--- a/zap/UIEditorInstructions.cpp
++++ b/zap/UIEditorInstructions.cpp
+@@ -546,6 +546,8 @@
+ 
+ bool EditorInstructionsUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): B (sur) / Select = volver (Esc), A (este) / Start = confirmar (Enter)
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
+    if(Parent::onKeyDown(inputCode)) { /* Do nothing */ }
+ 
+    else if(inputCode == KEY_LEFT || inputCode == BUTTON_DPAD_LEFT || inputCode == BUTTON_DPAD_UP || inputCode == KEY_UP)
+--- a/zap/UIInstructions.cpp
++++ b/zap/UIInstructions.cpp
+@@ -1137,6 +1137,8 @@
+ 
+ bool InstructionsUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): B (sur) / Select = volver (Esc), A (este) / Start = confirmar (Enter)
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
+    if(Parent::onKeyDown(inputCode)) { /* Do nothing */ }
+ 
+    else if(inputCode == KEY_LEFT || inputCode == BUTTON_DPAD_LEFT || inputCode == BUTTON_DPAD_UP || inputCode == KEY_UP)
+--- a/zap/UIKeyDefMenu.cpp
++++ b/zap/UIKeyDefMenu.cpp
+@@ -300,6 +300,10 @@
+ 
+ bool KeyDefMenuUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): fuera de captura, B/Select = volver, A/Start = confirmar
++   if(changingItem == NONE)
++      inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
++
+    if(Parent::onKeyDown(inputCode)) { /* Do nothing */ }
+ 
+    // InputCode entry
+--- a/zap/UINameEntry.cpp
++++ b/zap/UINameEntry.cpp
+@@ -113,6 +113,8 @@
+ 
+ bool TextEntryUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): B (sur) / Select = volver (Esc), A (este) / Start = confirmar (Enter)
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
+    if(Parent::onKeyDown(inputCode))
+       return true;
+ 
+@@ -226,6 +228,8 @@
+ 
+ bool LevelNameEntryUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): cruceta cicla niveles, B/Select vuelve, A confirma
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
+    if(Parent::onKeyDown(inputCode))
+    {
+       // Do nothing -- key handled
+--- a/zap/UITeamDefMenu.cpp
++++ b/zap/UITeamDefMenu.cpp
+@@ -325,6 +325,8 @@
+ 
+ bool TeamDefUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster (Smok): B (sur) / Select = volver (Esc), A (este) / Start = confirmar (Enter)
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
+    if(Parent::onKeyDown(inputCode))
+       return true;
+ 

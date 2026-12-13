@@ -1,0 +1,33 @@
+diff --git a/zap/main.cpp b/zap/main.cpp
+index 06bef54..7650ab2 100644
+--- a/zap/main.cpp
++++ b/zap/main.cpp
+@@ -384,6 +384,28 @@ void idle()
+       if(event.type == SDL_QUIT) // Handle quit here
+          shutdownBitfighter();
+ 
++      // PortMaster (Smok): Select+Start held together quits cleanly
++      // from anywhere (menu/game/editor). This replaces the old
++      // gptokeyb exit combo, removed in v4 because its extra Esc
++      // made the Select menu inconsistent. Tracking the raw SDL
++      // controller buttons here, before dispatch, avoids any
++      // double-Esc: the second button press shuts down instead of
++      // reaching the UI.
++      {
++         static bool selectHeld = false;
++         static bool startHeld = false;
++         if(event.type == SDL_CONTROLLERBUTTONDOWN || event.type == SDL_CONTROLLERBUTTONUP)
++         {
++            bool down = (event.type == SDL_CONTROLLERBUTTONDOWN);
++            if(event.cbutton.button == SDL_CONTROLLER_BUTTON_BACK)
++               selectHeld = down;
++            else if(event.cbutton.button == SDL_CONTROLLER_BUTTON_START)
++               startHeld = down;
++            if(selectHeld && startHeld)
++               shutdownBitfighter();
++         }
++      }
++
+       // Pass the event to all clientGames
+       for(S32 i = 0; i < clientGames->size(); i++)
+          Event::onEvent(clientGames->get(i), &event);

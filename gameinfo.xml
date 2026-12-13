@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Bitfighter.sh</path>
+    <name>Bitfighter</name>
+    <desc>Bitfighter is a free twin-stick 2D space shooter: vector arenas, team modes and bots. Port with Spanish menus and native gamepad controls.</desc>
+    <releasedate>20261212T000000</releasedate>
+    <developer>Bitfighter Team</developer>
+    <publisher>Bitfighter Team</publisher>
+    <genre>Action Shooter</genre>
+    <image>./bitfighter/cover.png</image>
+  </game>
+</gameList>

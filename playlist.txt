@@ -1,0 +1,10 @@
+bm.level
+core.level
+ctf.level
+htf.level
+mazeracer.level
+nexus.level
+rabbit.level
+retrieve.level
+soccer.level
+zc.level

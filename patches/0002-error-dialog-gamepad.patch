@@ -1,0 +1,28 @@
+--- a/zap/UIErrorMessage.cpp
++++ b/zap/UIErrorMessage.cpp
+@@
+ #include "UIErrorMessage.h"
+ 
+ #include "UIManager.h"
+ #include "ClientGame.h"
++#include "InputCode.h"
+ 
+ #include "RenderUtils.h"
+@@
+ bool AbstractMessageUserInterface::onKeyDown(InputCode inputCode)
+ {
++   // PortMaster: allow gamepad to dismiss "Press Esc" dialogs
++   // (A east = Enter, B south / Select = Esc, Start = Enter)
++   inputCode = InputCodeManager::convertJoystickToKeyboard(inputCode);
++
+    bool handled = Parent::onKeyDown(inputCode);
+ 
+    if(handled)
+       return true;
+ 
+-   if(inputCode == KEY_ESCAPE)
++   if(inputCode == KEY_ESCAPE || inputCode == KEY_ENTER)
+    {
+       quit();
+       return true;
+    }
