@@ -1,1 +1,30 @@
-{"attr": {"arch": ["aarch64"], "desc": "Bitfighter 023, twin-stick 2D space shooter. Bots, random map rotation, online master, Spanish menus, native gamepad. GLES 1.1.", "genres": ["action", "shooter"], "image": {}, "inst": "Ready to run. Needs two analog sticks. Bots: CREAR PARTIDA. Online via master.", "porter": ["Smok"], "reqs": ["analog_2"], "rtr": true, "runtime": null, "title": "Bitfighter"}, "items": ["Bitfighter.sh", "bitfighter"], "items_opt": [], "name": "bitfighter.zip", "version": 4}
+{
+  "attr": {
+    "arch": [
+      "aarch64"
+    ],
+    "desc": "Bitfighter 023, twin-stick 2D space shooter. Local bots, random map rotation, Spanish main menus, native gamepad, GLES 1.1. Online via official master (may be down) or direct connect to a dedicated server on UDP 28000.",
+    "genres": [
+      "action",
+      "shooter"
+    ],
+    "image": {},
+    "inst": "Ready to run. Needs two analog sticks. Bots: CREAR PARTIDA -> EMPEZAR PARTIDA. Select+Start exits.",
+    "porter": [
+      "Smok"
+    ],
+    "reqs": [
+      "analog_2"
+    ],
+    "rtr": true,
+    "runtime": null,
+    "title": "Bitfighter"
+  },
+  "items": [
+    "Bitfighter.sh",
+    "bitfighter"
+  ],
+  "items_opt": [],
+  "name": "bitfighter.zip",
+  "version": 4
+}

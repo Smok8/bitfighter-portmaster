@@ -262,7 +262,7 @@ anteriores: `AddRobots=Yes`, `MinBalancedPlayers=6`,
 `MaxBots=10`, `RandomLevels=Yes`, y lanza con `-playlist` con
 los 10 mapas.
 
-## Prueba en servidor ARM (Oracle)
+## Prueba en servidor ARM
 
 El dedicado `bitfighterd` se probó en un servidor ARM
 (Ubuntu 22.04 aarch64): arranca, carga los 10 niveles de la

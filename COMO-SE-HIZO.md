@@ -85,3 +85,64 @@ Online con servidor propio permanente, teclado Bluetooth/USB
 para chat y editor, más mapas y más traducción. Lista viva en
 el [README](README.md#-hitos--milestones); investigación de
 teclado en [TECLADO.md](TECLADO.md).
+
+## 🔁 Reproducirlo paso a paso
+
+Base exacta usada: `bitfighter/bitfighter` 023 (build 12571),
+commit `4573f79`. Host: Ubuntu 24.04 x86_64 con gcc/g++ cruzados
+aarch64 13.3. En este repo van parches, lanzador, playlist y
+toolchain; **no** van binarios ni datos (zip de la release).
+
+```bash
+git clone https://github.com/bitfighter/bitfighter.git src
+cd src && git checkout 4573f79 && cd ..
+for p in patches/*.patch; do git -C src apply "../$p"; done
+```
+
+1. **Sysroots arm64**: descargar los `.deb` arm64 y extraerlos
+   con `dpkg-deb -x` a `sysroot-arm64/` (LuaJIT 2.1, vorbis/ogg,
+   speex, modplug, OpenAL, GLES/EGL) reutilizando un segundo
+   sysroot con SDL2 y libpng arm64. Quita las `.a` del sysroot o
+   CMake las prefiere y el enlace falla por orden; fuerza rutas
+   `.so` en caché si hace falta. Exporta `BITFIGHTER_ROOT` /
+   `HEDGEWARS_SYSROOT` si tus rutas difieren de
+   [`toolchain.cmake`](toolchain.cmake).
+2. **Configurar y compilar**:
+
+   ```bash
+   mkdir build && cd build
+   cmake ../src -DCMAKE_TOOLCHAIN_FILE=$PWD/../toolchain.cmake \
+     -DCMAKE_BUILD_TYPE=Release -DUSE_GLES=ON -DUSE_LEGACY_GL=ON \
+     -DDISCORD=OFF -DMASTER_MINIMAL=ON -DLUAJIT_BUILTIN=OFF \
+     -DALURE_DISABLE_MP3=ON
+   make -j4
+   ```
+
+   Resultado esperado: `bitfighter` y `bitfighterd` ELF ARM
+   aarch64, stripped, glibc máxima 2.38. El LuaJIT 2.1 arm64 del
+   sysroot va **dentro del paquete** (el 2.0.5 upstream no tiene
+   arm64 y los bots son Lua).
+3. **Paquete**: `Bitfighter.sh`, `port.json` (`version: 4`
+   fijo), `gameinfo.xml`, portada y carpeta `bitfighter/`
+   (binarios, `levels/`, `robots/`, `scripts/`, `music/`, `sfx/`,
+   `fonts/`, `shaders/`, `playlist.txt`, `libs.aarch64/` con
+   LuaJIT/speex/vorbis/ogg/modplug/png16; el firmware pone SDL2,
+   OpenAL, GLESv1_CM y zlib). Zip determinista (deflate,
+   timestamps y orden fijos), `bash -n`, JSON/XML válidos y
+   validador de autoinstall antes de entregar.
+
+## 🧪 Pruebas (qué se verificó y dónde)
+
+| Versión | Dónde | Resultado |
+|---|---|---|
+| v1 | VM/QEMU + RG40XX H | GLES 1.1 y menú en español OK; diálogo de maestro pillado |
+| v2 | RG40XX H | Offline sin diálogo (ini + gptokeyb mínimo) |
+| v3 | Hardware + servidor ARM | Bots/mapas arreglados (ini junto al binario); dedicado escucha UDP 28000; maestro caído |
+| v4 | RG40XX H | Sin avisos de maestro/joystick; Select consistente, sin gptokeyb |
+| v5 | Hardware + servidor ARM | Música sin reinicios; B vuelve en todas las pantallas |
+| v6 | Servidor ARM + hardware | Select+Start sale limpio; primera versión pública jugable en local |
+
+Sin probar aún: entrada real desde dos consolas a un dedicado
+propio (falta abrir UDP 28000), teclado Bluetooth/USB en
+hardware ([TECLADO.md](TECLADO.md)) y editor con mando.
+Detalle por versión en [BUILD.md](BUILD.md).

@@ -1,4 +1,17 @@
-# Bitfighter a PortMaster — cómo se hizo
+# 🛠️ Bitfighter a PortMaster — registro de construcción (BUILD)
+
+**Estado actual: v6** (`bitfighter-portmaster-v6.zip`, MD5
+`7c679d0a37c767de029950b15d2fe5f6`), jugable en local contra
+bots en RG40XX H con Knulli. Menús principales en español
+(ayuda/chat/editor en inglés). Online: el maestro oficial no
+respondía en las pruebas de diciembre de 2026 (fallo silencioso
+desde la v4); la vía fiable es servidor dedicado propio por
+UDP 28000 ([SERVIDOR.md](SERVIDOR.md)), probado arrancando en
+ARM pero aún sin validar entrada real desde dos consolas.
+
+> Las secciones siguientes son el historial v1→v6 tal como se
+> construyó y probó; lo que una sección antigua diga «sin
+> probar» o «pendiente» puede estar resuelto en la siguiente.
 
 Versión 023 (build 12571), código oficial de GitHub
 (bitfighter/bitfighter), GPL-2.0 código y datos.
@@ -22,7 +35,7 @@ Versión 023 (build 12571), código oficial de GitHub
 - Librerías incluidas: luajit, speex, vorbisfile/vorbis/ogg,
   modplug, png16. El firmware pone SDL2, OpenAL, GLESv1_CM, zlib, C++.
 
-## Parche único (`patches/0001-gles-menu-es-controles.patch`)
+## Parche 0001 (`patches/0001-gles-menu-es-controles.patch`)
 
 1. GLES1: `GL_INT` no existe, `glLoadMatrixd`/`glOrtho` pasan a
    versiones float (`glLoadMatrixf`/`glOrthof`).
@@ -41,7 +54,8 @@ Versión 023 (build 12571), código oficial de GitHub
 SDL GameController: stick izquierdo mueve, derecho apunta y a
 fondo dispara (twin-stick real de upstream). B siguiente arma,
 A mapa, X chat rápido, Y equipamiento, LT módulo 1, R1 módulo 2,
-L1 marcador, Start menú, Select volver. Menú con cruceta/A/B.
+L1 marcador, Select menú de partida/volver, Start confirmar,
+Select+Start salir (v6). Menú con cruceta/A/B.
 
 ## Partida local y online
 
@@ -50,10 +64,10 @@ Cliente puede alojar partida local con bots sin red
 `bitfighter.ini` con `AddRobots=Yes`, `MinBalancedPlayers=6` y
 apodo, solo si no existe. HOME dentro del port
 (`bitfighter/home/.bitfighter/`).
-Online: el cliente trae buscador y master en bitfighter.org:25955
-(el dedicado lo intentó conectar en la prueba QEMU); sin probar
-en hardware, segunda fase. `bitfighterd` incluido para servidor
-dedicado futuro (p. ej. en el Oracle).
+Online: el cliente trae buscador y maestro en
+bitfighter.org:25955, que no respondía en las pruebas; desde la
+v4 el fallo es silencioso. `bitfighterd` incluido para servidor
+dedicado propio por UDP 28000 (ver SERVIDOR.md).
 
 ## Verificación en VM
 
@@ -111,7 +125,7 @@ mando (la conversión A/B/Select/Start solo está en menús).
   AddRobots=Yes, MinBalancedPlayers=6, MaxBots=10,
   RandomLevels=Yes, MasterServerAddressList oficial restaurada.
   Playlist `playlist.txt` con los 10 niveles, `-playlist` al lanzar.
-- Prueba en Oracle ARM (master-01, Ubuntu 22.04 aarch64, glibc
+- Prueba en servidor ARM (Ubuntu 22.04 aarch64, glibc
   2.35): el binario cross pide glibc 2.38, se ejecutó el dedicado
   con loader+glibc 2.38 empaquetados solo para la prueba, en
   un directorio de pruebas del servidor, sin root y sin tocar los demás servicios.
@@ -120,7 +134,7 @@ mando (la conversión A/B/Select/Start solo está en menús).
   generado. El master oficial (bitfighter.org:25955 y alternos)
   no respondió en 45 s: online por buscador puede fallar si el
   master sigue caído; el diálogo ya se cierra con mando.
-- Online propio: dedicado en Oracle escucharía UDP 28000, pero
+- Online propio: dedicado en un servidor ARM escucharía UDP 28000, pero
   para entrar desde fuera hay que abrir UDP 28000 en la
   security list de Oracle (y revisar iptables). Sin eso, conexión
   directa a la IP pública del servidor:28000 no llegará. No quedó servidor
@@ -151,7 +165,7 @@ Tres fallos, tres causas:
    menú en partida, Select/B vuelve, Start/A confirma.
 
 Recompilado cliente aarch64 (dedicado sin cambios de código,
-re-empaquetado stripped). Prueba Oracle: dedicado v4 con loader
+re-empaquetado stripped). Prueba en servidor ARM: dedicado v4 con loader
 glibc 2.38 en un directorio de pruebas del servidor, `-rootdatadir $PWD`:
 carga los niveles y escucha UDP 28000. Nota: dedicado con
 `-playlist` no encuentra niveles en ese entorno (preexistente,
@@ -187,11 +201,11 @@ con B. Parche `0004-musica-y-b-volver.patch`:
    (parches 0001/0002); en partida B sigue siendo siguiente arma.
 
 Recompilado cliente+dedicado aarch64, stripped, glibc max 2.38.
-Prueba Oracle: dedicado v5 en un directorio de pruebas del servidor con loader
+Prueba en servidor ARM: dedicado v5 en un directorio de pruebas del servidor con loader
 glibc 2.38, `-rootdatadir $PWD`: standalone, carga los 10 niveles,
 escucha UDP 28000, sin tocar los demás servicios y sin servidor
 corriendo tras la prueba. Música y B quedan para confirmar en
-hardware (no hay cliente gráfico en el Oracle).
+hardware (no hay cliente gráfico en el servidor).
 
 ## v6 (2026-12-13): salir con Select + Start
 
@@ -210,8 +224,8 @@ la segunda pulsación no llega a la UI. La opción SALIR del menú
 principal sigue funcionando con A (confirmar).
 
 Recompilado cliente+dedicado aarch64, stripped, glibc max 2.38.
-Prueba Oracle: dedicado v6 en un directorio de pruebas del servidor con
+Prueba en servidor ARM: dedicado v6 en un directorio de pruebas del servidor con
 loader glibc 2.38, `-rootdatadir $PWD`: standalone, carga los
 10 niveles, sin tocar los demás servicios y sin servidor corriendo
 tras la prueba. El combo queda para confirmar en hardware (no
-hay mando en el Oracle).
+hay mando en el servidor).
