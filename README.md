@@ -1,5 +1,9 @@
 # 🚀 Bitfighter para PortMaster
 
+📸 **Capturas del port (640×480):**
+
+![Portada](screenshots/cover.png)
+
 Shooter espacial 2D *twin-stick*, libre (GPL-2.0), versión 023,
 portado a **PortMaster (aarch64)** por **Smok** y probado en
 Anbernic RG40XX H con Knulli. Juego oficial:
